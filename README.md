@@ -43,6 +43,6 @@ Pour refaire les modèles après un changement dans `godot/blender/` : `node god
 
 Strates est un logiciel libre, sous licence [GNU GPL, version 3](LICENSE) ou ultérieure : code, modèles, images et textes. Tu peux l'utiliser, l'étudier, le modifier et le partager. Si tu distribues une version modifiée, elle doit rester sous la même licence, avec ses sources. Le jeu est fourni sans aucune garantie.
 
-Copyright © 2026 beysancontent.
+**Copyleft** 2026 beysancontent : le jeu est libre, et ses versions modifiées le restent.
 
 La page exportée contient le moteur Godot, qui a sa propre licence (MIT).
