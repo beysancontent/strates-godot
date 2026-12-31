@@ -1,0 +1,83 @@
+# Fabrique le jeu avec Godot, puis le met en ligne sur la page GitHub du dépôt.
+# Dans les réglages du dépôt, « Pages » doit avoir « GitHub Actions » pour source.
+name: Page du jeu
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: page
+  cancel-in-progress: false
+
+env:
+  GODOT: 4.5-stable
+  GODOT_SHA512: b5bd5d8a4dd3f44de1d123361beabaafa4825dd05b5e20fd2bfa540f32594f81d82e7c4e86fae420f4faee77d9def573b570f8b156e9c84a4dc2d5123d09e852
+  MODELES_SHA512: 1643140ac56ba8e6d18be34eb27788ec6a216e4a3f45dbcc3e01caf2b28ae9c8229832061e30200e296a1be46cec61e2b54c6d9df190b921ea1d0ad5f3f25ed1
+
+jobs:
+  fabriquer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Retrouver Godot s'il a déjà été téléchargé
+        id: godot
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT }}-web-nothreads-1
+
+      - name: Télécharger Godot et ses modèles d'export web
+        if: steps.godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot/modeles "$RUNNER_TEMP/godot"
+          cd "$RUNNER_TEMP/godot"
+          source="https://github.com/godotengine/godot/releases/download/$GODOT"
+          curl -fsSL --retry 3 -o godot.zip "$source/Godot_v${GODOT}_linux.x86_64.zip"
+          curl -fsSL --retry 3 -o modeles.tpz "$source/Godot_v${GODOT}_export_templates.tpz"
+          echo "$GODOT_SHA512  godot.zip" | sha512sum -c -
+          echo "$MODELES_SHA512  modeles.tpz" | sha512sum -c -
+          unzip -q godot.zip
+          mv "Godot_v${GODOT}_linux.x86_64" ~/godot/godot
+          unzip -q -j modeles.tpz 'templates/web_nothreads_*.zip' templates/version.txt -d ~/godot/modeles
+
+      - name: Vérifier les règles du jeu
+        run: node godot/outils/essayer-pont.mjs 7 steppe
+
+      - name: Fabriquer la page
+        run: |
+          modeles="$HOME/.local/share/godot/export_templates"
+          mkdir -p "$modeles"
+          ln -s ~/godot/modeles "$modeles/$(cat ~/godot/modeles/version.txt)"
+          node godot/outils/exporter.mjs ~/godot/godot
+          for f in index.html index.js jeu.bin moteur-1.bin js/pont.js; do test -s "godot/export/$f"; done
+          du -sh godot/export
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: godot/export
+
+  publier:
+    needs: fabriquer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.page.outputs.page_url }}
+    steps:
+      - id: page
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
